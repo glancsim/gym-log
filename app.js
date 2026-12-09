@@ -81,6 +81,7 @@ async function nacti() {
   const j = await api('nacist', { osoba: cfg.osoba });
   data = { cviky: j.cviky, plan: j.plan, nastaveni: j.nastaveni, zaznamy: j.zaznamy || [] };
   LS.set('data', data);
+  doplnDomaci();
   // Dnešní série, které už jsou v tabulce (např. po přeinstalaci), doplň do rozpracovaného tréninku.
   if (cfg.osoba) {
     const st = dnesniStav();
@@ -196,6 +197,60 @@ function pocetRadku(c, p) {
 function zapsano(c) {
   const st = dnesniStav();
   return Object.keys(st.zaznamy).filter(k => st.zaznamy[k].cvik_id === c.cvik_id).length;
+}
+
+// ---------- domácí trénink jen s vlastní vahou ----------
+// Vestavěný trénink „Doma“, který má každá osoba navíc k plánu z tabulky.
+// Nepotřebuje žádné vybavení. Když má osoba v listu Plan vlastní trénink „Doma“,
+// použije se ten z tabulky. Vypnout jde v listu Nastaveni: klíč domaci_trenink, hodnota 0.
+// Cvik, který už je v listu Cviky se stejnou fotkou (třeba Plank), se převezme i s historií.
+const DOMA = 'Doma';
+const DOMA_CVIKY = [
+  { id: 'doma_drep', nazev: 'Dřep s vlastní vahou', typ: 'vlastni_vaha', foto: 'Bodyweight_Squat', serie: 3, min: 12, max: 20, ruce: false,
+    popis: 'Chodidla na šířku ramen, špičky mírně ven. Zadek dozadu a dolů, kolena jdou ve směru špiček, záda rovná, paty na zemi. Dolů aspoň do vodorovné polohy stehen, nahoru se vytlač z celých chodidel.',
+    alt: 'Dřep na židli (sedni a vstaň)' },
+  { id: 'doma_kliky', nazev: 'Kliky', typ: 'vlastni_vaha', foto: 'Pushups', serie: 3, min: 6, max: 15, ruce: true,
+    popis: 'Dlaně pod rameny, tělo v jedné rovině od hlavy po paty, břicho a zadek zpevněné. Hrudník spusť skoro k zemi, lokty asi 45° od těla, pak se vytlač nahoru.',
+    alt: 'Kliky o stůl nebo z kolen (lehčí)' },
+  { id: 'doma_vypady', nazev: 'Výpady na místě', typ: 'vlastni_vaha', foto: 'Split_Squats', serie: 3, min: 8, max: 12, ruce: false, pozn: 'na každou nohu',
+    popis: 'Velký krok, chodidla na šířku boků. Spouštěj zadní koleno kolmo dolů skoro k zemi, přední koleno nad kotníkem, trup vzpřímený. Odcvič všechna opakování na jednu nohu, pak vyměň.',
+    alt: 'Výpady vzad' },
+  { id: 'doma_most', nazev: 'Hýžďový most', typ: 'vlastni_vaha', foto: 'Butt_Lift_Bridge', serie: 3, min: 12, max: 20, ruce: false,
+    popis: 'Leh na zádech, kolena pokrčená, chodidla na zemi u zadku. Zatlač patami a zvedni boky, až jsou kolena, boky a ramena v jedné přímce. Nahoře na chvilku zatni hýždě a pomalu dolů.',
+    alt: 'Most na jedné noze (těžší)' },
+  { id: 'doma_superman', nazev: 'Superman', typ: 'vlastni_vaha', foto: 'Superman', serie: 3, min: 10, max: 15, ruce: false,
+    popis: 'Leh na břiše, paže natažené před hlavou. Zároveň zvedni paže, hrudník a nohy kousek nad zem, pohled do země. Vydrž 2 sekundy nahoře a pomalu polož.',
+    alt: '' },
+  { id: 'doma_plank', nazev: 'Plank', typ: 'cas', foto: 'Plank', serie: 3, min: 30, max: 60, ruce: true,
+    popis: 'Opora o předloktí, lokty pod rameny, tělo v jedné rovině. Zpevni břicho a zadek, boky nepropadají ani netrčí nahoru. Dýchej klidně.',
+    alt: 'Plank z kolen (lehčí)' },
+  { id: 'doma_bocni', nazev: 'Boční plank', typ: 'cas', foto: 'Side_Bridge', serie: 2, min: 20, max: 40, ruce: true, pozn: 'na každou stranu',
+    popis: 'Leh na boku, opora o předloktí pod ramenem, nohy natažené na sobě. Zvedni boky, až je tělo v přímce, a drž. Pak vyměň stranu.',
+    alt: 'Boční plank z kolen (lehčí)' }
+];
+
+/** Doplní do načtených dat cviky a řádky plánu domácího tréninku. Nic se neukládá do tabulky. */
+function doplnDomaci() {
+  if (!data || !data.plan || !data.cviky) return;
+  const base = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
+  const idPodle = {};
+  DOMA_CVIKY.forEach(x => {
+    const url = base + x.foto + '/0.jpg';
+    const ze_sheetu = data.cviky.find(c => c.cvik_id === x.id) || data.cviky.find(c => c.obrazek_url === url);
+    idPodle[x.id] = ze_sheetu ? ze_sheetu.cvik_id : x.id;
+    if (!ze_sheetu) data.cviky.push({ cvik_id: x.id, nazev: x.nazev, typ: x.typ, krok_kg: '', popis: x.popis, obrazek_url: url, alternativa: x.alt, vestaveny: true });
+  });
+  const vypnuto = o => (data.nastaveni || []).some(r => (r.osoba === o || r.osoba === '*') && r.klic === 'domaci_trenink' && String(r.hodnota).trim() === '0');
+  osoby().forEach(o => {
+    const radky = data.plan.filter(p => p.osoba === o);
+    if (radky.some(p => p.trenink === DOMA) || vypnuto(o)) return;
+    // Kdo má v plánu cviky jen po souhlasu lékaře, má je i u cviků zatěžujících ruce.
+    const lekar = radky.some(p => p.lekar === 'ano');
+    DOMA_CVIKY.forEach((x, i) => data.plan.push({
+      osoba: o, trenink: DOMA, den: '', poradi: i + 1, cvik_id: idPodle[x.id], serie: x.serie, opak_min: x.min, opak_max: x.max,
+      lekar: lekar && x.ruce ? 'ano' : 'ne', aktivni: 'ano', poznamka: x.pozn || '', vestaveny: true
+    }));
+  });
 }
 
 // ---------- čas a ukončení tréninku ----------
@@ -817,6 +872,7 @@ if ('serviceWorker' in navigator) {
   });
   navigator.serviceWorker.register('sw.js').catch(function () {});
 }
+doplnDomaci();
 kresli();
 if (cfg.url) {
   // Překresli jen při skutečné změně dat, ať se nepřepíše rozepsaná série.

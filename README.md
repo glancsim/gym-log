@@ -72,6 +72,11 @@ Bez tabulky si appku vyzkoušíš tlačítkem **Vyzkoušet s ukázkovými daty**
   Nastavení → Načíst znovu plán z tabulky.
 - **Cvik vypnout**: v listu `Plan` nastav `aktivni` na `ne`.
 - **Progrese**: list `Nastaveni` a sloupec `krok_kg` v listu `Cviky`.
+- **Domácí trénink „Doma“** (jen vlastní váha, bez vybavení) má v appce každá osoba
+  navíc k plánu z tabulky: dřepy, kliky, výpady, hýžďový most, superman, plank a boční
+  plank. Kdo má v plánu cviky „jen po souhlasu lékaře“, uvidí to upozornění i u kliků
+  a planků. Vlastní verzi uděláš v listu `Plan` jako trénink `Doma` (pak se vestavěný
+  nepoužije), vypneš ho v listu `Nastaveni` klíčem `domaci_trenink` s hodnotou `0`.
 - **Změna kódu appky**: zvyš `VERZE` v `sw.js`, jinak telefon drží starou verzi.
 
 ## Obrázky
